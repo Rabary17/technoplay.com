@@ -1,6 +1,8 @@
 import { CATEGORIES } from "@/lib/categories";
 import { getAllPosts } from "@/lib/posts";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { LANGS, LANG_META } from "@/lib/i18n";
+import { getTranslatedPosts } from "@/lib/translations";
 
 // /llms.txt : plan du site lisible par les moteurs génératifs (convention llmstxt.org).
 // Généré au build à partir des articles publiés (date <= aujourd'hui, voir lib/posts.ts).
@@ -26,6 +28,16 @@ export function GET() {
     lignes.push(`- [${post.seoTitle ?? post.title}](${SITE_URL}/${post.slug}/): ${post.description} (publié le ${post.date})`);
   }
   lignes.push("");
+  for (const lang of LANGS) {
+    const traduits = getTranslatedPosts(lang);
+    if (traduits.length === 0) continue;
+    lignes.push(`## Articles (${LANG_META[lang].name})`);
+    lignes.push("");
+    for (const post of traduits) {
+      lignes.push(`- [${post.seoTitle ?? post.title}](${SITE_URL}${post.url}): ${post.description}`);
+    }
+    lignes.push("");
+  }
   lignes.push("## Pages utiles");
   lignes.push("");
   lignes.push(`- [À propos](${SITE_URL}/a-propos/): qui fait Techno Play et comment les articles sont écrits`);

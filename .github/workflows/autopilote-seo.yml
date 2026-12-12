@@ -104,7 +104,7 @@ jobs:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
           GSC_SITE_URL: ${{ secrets.GSC_SITE_URL }}
         run: |
-          NOUVELLES=$(git diff --name-only --diff-filter=A "$AVANT" HEAD -- content/posts | sed -E 's#^content/posts/(.*)\.md$#https://techno-play.com/\1/#')
+          NOUVELLES=$(git diff --name-only --diff-filter=A "$AVANT" HEAD -- content/posts content/i18n | grep '\.md$' | sed -E -e 's#^content/posts/(.*)\.md$#https://techno-play.com/\1/#' -e 's#^content/i18n/([a-z]{2})/(.*)\.md$#https://techno-play.com/\1/\2/#')
           NOUVELLES_URLS="$NOUVELLES" node scripts/indexation/submit.mjs
 
       - name: Images uniques (corriger les doublons, puis vérifier)

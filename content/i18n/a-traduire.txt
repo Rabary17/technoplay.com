@@ -1,0 +1,16 @@
+# Articles français à traduire en EN / IT / DE / ES (un slug par ligne).
+# Lu par .github/workflows/traductions.yml à chaque push : les articles déjà
+# traduits sont ignorés, on peut donc laisser la liste telle quelle.
+#
+# Lot de lancement (2026-12-12) : les 10 pages les plus vues dans la Search
+# Console (sept.–déc. 2026), hors actualités datées.
+parametres-modele-ia
+prompt-chatgpt
+windows-11-sans-compte-microsoft
+recuperer-messages-supprimes
+c-est-quoi-la-programmation
+capture-ecran-pc
+agent-ia
+changer-mot-de-passe-wifi
+top10-outils-ia-debutants
+c-est-quoi-un-robot

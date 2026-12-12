@@ -8,6 +8,15 @@ import ArticleCard from "@/components/ArticleCard";
 import JsonLd from "@/components/JsonLd";
 import { AuthorAvatar } from "@/components/AuthorBox";
 import { nbsp } from "@/lib/format";
+import type { Metadata } from "next";
+
+// hreflang : l'accueil français et ses équivalents étrangers (lib/i18n.ts).
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+    languages: { fr: "/", en: "/en/", it: "/it/", de: "/de/", es: "/es/", "x-default": "/" },
+  },
+};
 
 // Accueil — repositionnement grand public du 2026-11-02 (remplace « le QG
 // des débutants en tech » du 2026-10-07) : une page courte et claire,

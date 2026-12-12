@@ -19,6 +19,8 @@
 import { getAllPosts, getPostsByAuthor, type Post } from "./posts";
 import { AUTHORS, authorUrl } from "./authors";
 import { SITE_URL } from "./site";
+import { LANGS } from "./i18n";
+import { getTranslatedPosts } from "./translations";
 
 export interface SitemapImage {
   loc: string;
@@ -58,13 +60,22 @@ function latest(posts: Post[]): string | undefined {
 const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${SITE_URL}${url}`);
 
 export function postEntries(): SitemapEntry[] {
-  return getAllPosts().map((post) => ({
+  const francais = getAllPosts().map((post) => ({
     loc: `${SITE_URL}/${post.slug}/`,
     lastmod: lastModifiedOf(post),
     // Seulement une vraie image à la une : les couvertures de secours
     // (public/covers) sont des cartes génériques, sans intérêt en recherche d'images.
     images: post.image ? [{ loc: absolute(post.image), title: post.imageAlt || post.title }] : undefined,
   }));
+  // Traductions (EN / IT / DE / ES — voir lib/translations.ts).
+  const traductions = LANGS.flatMap((lang) =>
+    getTranslatedPosts(lang).map((post) => ({
+      loc: `${SITE_URL}${post.url}`,
+      lastmod: lastModifiedOf(post),
+      images: post.image ? [{ loc: absolute(post.image), title: post.imageAlt || post.title }] : undefined,
+    }))
+  );
+  return [...francais, ...traductions];
 }
 
 // Pages « de service » indexables. Hors sitemap : /mentions-legales/ et
@@ -76,6 +87,11 @@ export function pageEntries(): SitemapEntry[] {
     // L'accueil liste les derniers articles : sa date = celle du plus récent.
     { loc: `${SITE_URL}/`, lastmod: latest(getAllPosts()) },
     ...PAGES.map((path) => ({ loc: `${SITE_URL}${path}` })),
+    // Accueils des versions étrangères (seulement si elles ont des articles).
+    ...LANGS.filter((lang) => getTranslatedPosts(lang).length > 0).map((lang) => ({
+      loc: `${SITE_URL}/${lang}/`,
+      lastmod: latest(getTranslatedPosts(lang)),
+    })),
   ];
 }
 

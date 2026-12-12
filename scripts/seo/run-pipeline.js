@@ -7,6 +7,7 @@
 //   node scripts/seo/run-pipeline.js --seo 1 --actu 2 [--dry-run] [--push]
 //
 // --dry-run : génère les fichiers mais ne commit/push rien (par défaut : commit, pas de push)
+// --sans-traduction : ne traduit pas les nouveaux articles (EN/IT/DE/ES, voir scripts/i18n/traduire.js)
 // --push    : pousse aussi sur origin (nécessite que la boucle planifiée soit validée manuellement d'abord)
 "use strict";
 const fs = require("fs");
@@ -24,6 +25,7 @@ const { findImage } = require("./image-client");
 const unicite = require("../images/unicite");
 const { voixPour } = require("../generation/voix-auteurs");
 const { choisirParmi, entier } = require("../generation/variation");
+const { traduireArticles } = require("../i18n/traduire");
 
 const ROOT = path.join(__dirname, "..", "..");
 const POSTS_DIR = path.join(ROOT, "content", "posts");
@@ -428,7 +430,16 @@ async function main() {
     if (!verif.ok) {
       console.error("Vérification échouée, rien n'est commité :\n" + verif.sortie);
     } else {
+      // Versions EN / IT / DE / ES de chaque nouvel article (lib/i18n.ts) :
+      // elles apparaissent sur l'accueil de chaque langue au même build.
+      // Une traduction ratée ne bloque jamais la publication du français.
+      if (!args.includes("--sans-traduction")) {
+        console.log("Traduction des nouveaux articles (EN, IT, DE, ES)...");
+        rapport.traductions = await traduireArticles(rapport.articles.map((a) => a.slug));
+      }
       const fichiers = rapport.articles.map((a) => a.fichier);
+      const dossierI18n = path.join(ROOT, "content", "i18n");
+      if (fs.existsSync(dossierI18n)) fichiers.push(dossierI18n);
       execSync(`git add ${fichiers.map((f) => `"${f}"`).join(" ")}`, { cwd: ROOT });
       const message = `feat(contenu): ${rapport.articles.length} article(s) autopilote (${rapport.articles.map((a) => a.type).join(", ")})\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>`;
       execSync(`git commit -m ${JSON.stringify(message)}`, { cwd: ROOT });

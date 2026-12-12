@@ -13,6 +13,8 @@ import CategoryHub from "@/components/CategoryHub";
 import QuizArticle from "@/components/QuizArticle";
 import { QUIZ_PAR_ARTICLE } from "@/lib/quiz-articles";
 import { blogPostingSchema, faqSchema } from "@/lib/schema";
+import { versionsOf, hreflangOf } from "@/lib/translations";
+import ArticleLanguages from "@/components/i18n/ArticleLanguages";
 
 // Questions de la section « FAQ » d'un article (gabarit éducatif) : chaque
 // question est un <h3> suivi de sa réponse en <p>. Sert au balisage FAQPage.
@@ -88,7 +90,7 @@ export async function generateMetadata({
     title: post.seoTitle ? { absolute: post.seoTitle } : post.title,
     description: post.description,
     authors: [{ name: author.name, url: `${SITE_URL}${authorUrl(author)}` }],
-    alternates: { canonical: `/${post.slug}/` },
+    alternates: { canonical: `/${post.slug}/`, languages: hreflangOf(versionsOf(post.slug)) },
     openGraph: {
       type: "article",
       title: seoTitle,
@@ -168,6 +170,7 @@ export default async function SlugPage({
             </>
           ) : null}
         </p>
+        <ArticleLanguages current="fr" versions={versionsOf(post.slug)} />
         {/* eslint-disable-next-line @next/next/no-img-element -- export
             statique (images.unoptimized dans next.config.ts), un <img>
             simple évite le poids du loader next/image pour rien ici. */}

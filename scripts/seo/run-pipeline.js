@@ -24,6 +24,8 @@ const { findImage } = require("./image-client");
 const unicite = require("../images/unicite");
 const { voixPour } = require("../generation/voix-auteurs");
 const { choisirParmi, entier } = require("../generation/variation");
+const { retirerNonVerifie } = require("../generation/retirer-non-verifie");
+const { doublonDe } = require("./anti-doublon");
 
 const ROOT = path.join(__dirname, "..", "..");
 const POSTS_DIR = path.join(ROOT, "content", "posts");
@@ -108,11 +110,18 @@ renvois, ils apparaîtraient tels quels, en texte brut visible, ce qui a l'air c
 // (plus d'exemples, une section en plus si pertinent) plutôt qu'un traitement minimal.
 const SEUIL_VOLUME_DEVELOPPEMENT = 500;
 
+const CONSIGNE_SANS_SOURCE = `
+Important : aucune source n'est fournie pour cet article. N'écris donc AUCUN prix, pourcentage,
+statistique, date précise, numéro de version ni nom de « nouveau » produit : tu ne peux pas les
+vérifier, et toute phrase qui en contient sera retirée avant publication. Explique avec des
+ordres de grandeur en mots (« quelques dizaines d'euros », « plusieurs semaines »), des critères
+et des exemples de situations. N'écris jamais de marqueur [À VÉRIFIER] : reformule sans le chiffre.`;
+
 async function genererArticle({ titre, theme, sources = [], brief = "", voix = "" }) {
   const variation = tirerVariation();
   const resultat = await generer({
     phase: "premier-jet",
-    consigne: construireConsigneStructure(variation) + (sources.length > 0 ? CONSIGNE_RESTER_DANS_LA_SOURCE : ""),
+    consigne: construireConsigneStructure(variation) + (sources.length > 0 ? CONSIGNE_RESTER_DANS_LA_SOURCE : CONSIGNE_SANS_SOURCE),
     instructions: voix,
     brief: `Titre de l'article : "${titre}"\nThème : ${theme}\n${brief}`,
     sources,
@@ -292,18 +301,34 @@ un sujet simple.`
     voix: voixPour(choixAuteur.auteur),
   });
 
-  const { titre: titreGenere, corps } = separerTitreEtCorps(resultat.texte, sujet.titre);
+  const { titre: titreBrut, corps } = separerTitreEtCorps(resultat.texte, sujet.titre);
+  const titreGenere = titreBrut.replace(/\s?\[À VÉRIFIER[^\]]*\]/g, "").trim();
   resultat.texte = retirerBalisesSources(corps);
 
-  if (resultat.audit.bloquant) {
-    return { ok: false, slug: slugify(titreGenere), raison: `garde-fou : ${resultat.audit.violations.length} violation(s)`, audit: resultat.audit };
+  // Garde-fou : un passage marqué [À VÉRIFIER] (chiffre, date ou nouveauté non
+  // sourcés) est RETIRÉ, phrase par phrase, au lieu de faire rejeter tout
+  // l'article. On ne publie jamais une affirmation non vérifiée ; si trop de
+  // texte disparaît ou qu'une section se retrouve vide, l'article reste rejeté.
+  const nettoyage = retirerNonVerifie(resultat.texte);
+  if (!nettoyage.acceptable) {
+    const detail = nettoyage.sectionsVides.length
+      ? `section(s) vidée(s) : ${nettoyage.sectionsVides.join(", ")}`
+      : `${nettoyage.retires.length} passage(s) non vérifié(s) sur ${nettoyage.total}`;
+    return { ok: false, slug: slugify(titreGenere), titre: titreGenere, raison: `garde-fou : trop de contenu non sourcé (${detail})`, retires: nettoyage.retires };
   }
+  if (nettoyage.retires.length > 0) {
+    console.log(`Garde-fou : ${nettoyage.retires.length} passage(s) non vérifié(s) retiré(s) de "${titreGenere}"`);
+  }
+  resultat.texte = nettoyage.texte;
   const nbGras = compterGras(resultat.texte);
   if (nbGras < 2) {
     return { ok: false, slug: slugify(titreGenere), raison: `garde-fou : gras insuffisant (${nbGras} segment(s), minimum 2)` };
   }
-  if (resultat.texte.includes("[À VÉRIFIER")) {
-    return { ok: false, slug: slugify(titreGenere), raison: "marqueur [À VÉRIFIER] non résolu (info non sourcée) — à corriger ou sourcer" };
+
+  // Anti-doublon : le titre généré ne doit pas reprendre un article des 30 derniers jours.
+  const doublon = doublonDe(titreGenere);
+  if (doublon) {
+    return { ok: false, slug: slugify(titreGenere), titre: titreGenere, raison: `doublon de « ${doublon.titre} » (${doublon.date})` };
   }
 
   // Relecture qualité (forme uniquement) — seulement sur un texte déjà validé
@@ -365,8 +390,8 @@ function verifierBuild() {
 async function main() {
   const args = process.argv.slice(2);
   const val = (nom, defaut) => (args.includes(nom) ? Number(args[args.indexOf(nom) + 1]) : defaut);
-  const nSeo = val("--seo", 1);
-  const nActu = val("--actu", 2);
+  const nSeo = val("--seo", 2);
+  const nActu = val("--actu", 1);
   const dryRun = args.includes("--dry-run");
   const push = args.includes("--push");
 
@@ -395,9 +420,9 @@ async function main() {
     try {
       const res = await construireArticle(sujet);
       if (res.ok) rapport.articles.push(res);
-      else rapport.echecs.push(res);
+      else rapport.echecs.push({ titre: sujet.titre, ...res, type: sujet.type });
     } catch (err) {
-      rapport.echecs.push({ titre: sujet.titre, raison: err.message });
+      rapport.echecs.push({ titre: sujet.titre, type: sujet.type, raison: err.message });
     }
   }
 
@@ -444,12 +469,17 @@ async function main() {
           lienCode,
         });
       }
-      if (rapport.articles.length === 0) {
+      // Chaque rejet est journalisé (pas seulement les runs sans aucun article) :
+      // c'est ce qui a masqué pendant deux mois le rejet quotidien de l'article SEO.
+      for (const e of rapport.echecs) {
         await ajouterLigneJournal({
-          type: "contenu",
-          action: "Aucun article publié",
-          detail: rapport.echecs.map((e) => `${e.titre || e.slug} : ${e.raison}`).join(" | ") || "—",
+          type: "rejet",
+          action: `Article rejeté (${e.type || "?"})`,
+          detail: `${e.titre || e.slug} : ${e.raison}`.slice(0, 500),
         });
+      }
+      if (rapport.articles.length === 0 && rapport.echecs.length === 0) {
+        await ajouterLigneJournal({ type: "contenu", action: "Aucun article publié", detail: "aucun sujet sélectionné" });
       }
       if (rapport.verification && !rapport.verification.ok) {
         await ajouterLigneJournal({

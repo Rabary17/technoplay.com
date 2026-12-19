@@ -6,6 +6,7 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "..", "..", ".env.local") });
 const { getValues, updateValues } = require("./sheets-client");
 const { spawnSync } = require("child_process");
+const { doublonDe, titresRecents } = require("./anti-doublon");
 const { enregistrer: enregistrerUsage, coutEstime } = require("../generation/usage-tracker");
 
 const SPREADSHEET_ID = process.env.VEILLE_SHEET_ID || "1EBgO2wj8Tw2e9ZGkjRc3stOIEKhkjwVlwl0p6ckUf8g";
@@ -96,6 +97,7 @@ Source : ${row.sourceUrl}`;
 async function selectionnerPourTheme(theme, onglet, max) {
   const evaluees = [];
   let nbRetenues = 0;
+  const recents = titresRecents();
   const rows = await getValues(SPREADSHEET_ID, `${onglet}!A2:F1000`);
   for (let i = 0; i < rows.length && nbRetenues < max; i++) {
     const [date, titre, resume = "", sourceUrl = "", thematique = "", statut = ""] = rows[i];
@@ -103,6 +105,13 @@ async function selectionnerPourTheme(theme, onglet, max) {
     const rowIndex = i + 2; // +2 : en-tête + index 0-based
     if (sembleNonFrancais(`${titre} ${resume}`)) {
       evaluees.push({ theme, onglet, rowIndex, titre, resume, sourceUrl, date, statut: "ecarte", raison: "langue" });
+      continue;
+    }
+    // Anti-doublon : une actu trop proche d'un article des 30 derniers jours est écartée
+    // avant tout appel au modèle (même sujet = pages qui se concurrencent).
+    const doublon = doublonDe(titre, recents);
+    if (doublon) {
+      evaluees.push({ theme, onglet, rowIndex, titre, resume, sourceUrl, date, statut: "ecarte", raison: `doublon de ${doublon.slug}` });
       continue;
     }
     const verdict = await classifier({ titre, resume, sourceUrl });

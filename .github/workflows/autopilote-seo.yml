@@ -28,10 +28,10 @@ on:
     inputs:
       seo:
         description: "Nombre d'articles SEO (hors actu)"
-        default: "1"
+        default: "2"
       actu:
         description: "Nombre d'articles d'actualité"
-        default: "2"
+        default: "1"
       dry_run:
         description: "true = génère sans commit/push"
         type: boolean
@@ -86,8 +86,8 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           VEILLE_SHEET_ID: ${{ secrets.VEILLE_SHEET_ID }}
         run: |
-          SEO="${{ github.event.inputs.seo || '1' }}"
-          ACTU="${{ github.event.inputs.actu || '2' }}"
+          SEO="${{ github.event.inputs.seo || '2' }}"
+          ACTU="${{ github.event.inputs.actu || '1' }}"
           DRY="${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}"
           node scripts/seo/run-pipeline.js --seo "$SEO" --actu "$ACTU" --push $DRY
 

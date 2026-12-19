@@ -26,6 +26,7 @@ const { voixPour } = require("../generation/voix-auteurs");
 const { choisirParmi, entier } = require("../generation/variation");
 const { retirerNonVerifie } = require("../generation/retirer-non-verifie");
 const { doublonDe } = require("./anti-doublon");
+const { questionsAssociees } = require("./recherche-longue-traine");
 
 const ROOT = path.join(__dirname, "..", "..");
 const POSTS_DIR = path.join(ROOT, "content", "posts");
@@ -286,6 +287,27 @@ async function construireArticle(sujet) {
   // que son style soit injecté dans le prompt — voir voix-auteurs.js.
   const choixAuteur = choisirAuteur({ titre: sujet.titre, categorie: theme });
 
+  // Recherche longue traîne avant la rédaction (Haloscan) : les questions et recherches
+  // associées au mot-clé retenu, à traiter DANS cet article (sections ou FAQ). Sans clé
+  // Haloscan ou en cas d'erreur, l'article est simplement rédigé sans cette liste.
+  let briefLongueTraine = "";
+  if (sujet.keyword) {
+    try {
+      const associees = await questionsAssociees(sujet.keyword);
+      if (associees.length > 0) {
+        sujet.longueTraine = associees.map((a) => a.keyword);
+        briefLongueTraine =
+          `\nRecherches longue traîne réellement tapées autour de ce sujet (source Haloscan). Réponds à celles qui ` +
+          `relèvent vraiment de l'article, dans une section ou dans la FAQ, avec leur formulation naturelle ; ignore ` +
+          `celles qui sont hors sujet, et n'en fais jamais une simple liste de mots-clés :\n` +
+          associees.map((a) => `- ${a.keyword}`).join("\n");
+        console.log(`Longue traîne (${sujet.keyword}) : ${associees.length} recherche(s) associée(s) ajoutée(s) au brief`);
+      }
+    } catch (err) {
+      console.error(`Recherche longue traîne indisponible pour "${sujet.keyword}" : ${err.message}`);
+    }
+  }
+
   const resultat = await genererArticle({
     titre: sujet.titre,
     theme,
@@ -296,7 +318,8 @@ async function construireArticle(sujet) {
           ? ` Ce volume est notable : développe davantage (plus d'exemples, une section
 supplémentaire si pertinent) plutôt qu'un traitement minimal — sans gonfler artificiellement
 un sujet simple.`
-          : "")
+          : "") +
+        briefLongueTraine
       : "",
     voix: voixPour(choixAuteur.auteur),
   });

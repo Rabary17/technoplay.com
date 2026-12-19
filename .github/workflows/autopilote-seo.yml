@@ -4,6 +4,8 @@
 # Le push déclenche le déploiement Vercel habituel (intégration Git).
 #
 # Secrets à créer une seule fois dans GitHub (Settings > Secrets and variables > Actions) :
+#   HALOSCAN_API_KEY                         — haloscan.com (recherche longue traîne avant rédaction ;
+#                                               sans ce secret, repli automatique sur DataForSEO)
 #   DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD   — dataforseo.com
 #   CLAUDE_CODE_OAUTH_TOKEN                  — généré en local via `claude setup-token`
 #                                               (authentifie la CLI avec l'abonnement Claude,
@@ -76,8 +78,18 @@ jobs:
       - name: Mémoriser le commit de départ
         run: echo "AVANT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      # Cache des recherches Haloscan (30 jours par graine) : évite de repayer les mêmes
+      # appels à chaque run. Le fichier reste hors dépôt (_strategie/ est ignoré, repo public).
+      - name: Cache Haloscan
+        uses: actions/cache@v4
+        with:
+          path: _strategie/haloscan-cache.json
+          key: haloscan-${{ github.run_id }}
+          restore-keys: haloscan-
+
       - name: Lancer le pipeline
         env:
+          HALOSCAN_API_KEY: ${{ secrets.HALOSCAN_API_KEY }}
           DATAFORSEO_LOGIN: ${{ secrets.DATAFORSEO_LOGIN }}
           DATAFORSEO_PASSWORD: ${{ secrets.DATAFORSEO_PASSWORD }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
